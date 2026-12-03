@@ -1,0 +1,276 @@
+---
+title: "EC6062 Econometrics Project B_Ireland Housing"
+author: "Ravi Shankar"
+date: "2026-03-10"
+output: word_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Load libraries
+library(readr)
+library(readxl)
+library(dplyr)
+library(ggplot2)
+library(broom)
+library(car)
+library(lmtest)
+library(stargazer)
+library(sandwich)
+library(corrplot)
+
+# Load dataset
+data <- readxl::read_excel("New Houses Ireland PPR 2010-2018.xlsx")
+
+# 1. Introduction
+
+This project examines the determinants of housing prices in Ireland using a hedonic pricing framework. Housing prices are influenced by a combination of property characteristics and macroeconomic conditions. 
+
+The research question addressed in this study is: what are the key factors that determine house prices in Ireland, and how do macroeconomic variables influence housing market outcomes?
+
+The objective of this study is to analyse how factors such as property size, income levels, interest rates, and unemployment affect house prices. Understanding these relationships is important for evaluating housing market dynamics and policy implications.
+
+A log-linear regression model is used, where the logarithm of house prices is regressed on property size, income, interest rates, and unemployment. This allows the estimated coefficients to be interpreted as percentage changes.
+
+# Research Hypothesis
+H₀: Income has no effect on house prices (β_income = 0)  
+H₁: Income has a significant effect on house prices (β_income ≠ 0)
+
+It is expected that income positively influences house prices, while interest rates and unemployment have a negative effect.
+
+# 2: Data Description
+
+## 2.1 Dataset Overview
+### Check number of observations and variables
+
+nrow(data)
+ncol(data)
+
+The dataset consists of 49,485 observations and a number of variables capturing property characteristics and macroeconomic factors. It includes data on new house transactions in Ireland between 2010 and 2018.
+
+## 2.2 Variable Description
+### Examine structure and variable types
+
+str(data)
+
+The key variables used in the analysis include house price (Price), which is the dependent variable. Property size is captured by Numforpropsize, while dis_inc_pp represents income levels. Monthlyinterestrate captures borrowing costs, and unemploy_rate reflects overall economic conditions. In addition, year dummy variables are included to capture time effects and control for changes in market conditions over time.
+
+## 2.3 Data Transformation
+### Apply log transformation to price
+
+data <- data %>%
+  mutate(log_price = log(Price))
+
+summary(data$log_price)
+
+A logarithmic transformation of house prices is applied to address the strong positive skewness observed in the original price distribution. This transformation helps stabilise variance and allows the regression coefficients to be interpreted as percentage changes, which is standard practice in econometric analysis of housing prices.
+
+
+## 2.4 Descriptive Statistics
+### Summary statistics for all variables
+
+summary(data)
+
+The descriptive statistics provide an overview of the key variables used in the analysis. House prices exhibit substantial variation, reflecting differences in property characteristics and market conditions. Macroeconomic variables such as income, interest rates, and unemployment also show variation over time, which is important for explaining movements in housing prices.
+
+## 2.5 Exploratory Data Analysis (EDA)
+
+### 2.5.1 Distribution of House Prices
+
+ggplot(data, aes(x = Price)) +
+  geom_histogram(bins = 20, color = "black") +
+  labs(title = "Distribution of House Prices",
+       x = "Price",
+       y = "Frequency") +
+  theme_minimal()
+  
+Interpretation: The distribution of house prices is positively skewed, with most properties concentrated in the lower price range. A small number of high-value properties create a long right tail, indicating the presence of outliers.
+       
+### 2.5.2 Distribution of Log Prices
+
+ggplot(data, aes(x = log_price)) +
+  geom_histogram(bins = 25, color = "black") +
+  labs(title = "Distribution of Log House Prices",
+       x = "Log(Price)",
+       y = "Frequency") +
+  theme_minimal()
+
+Interpretation: The log transformation reduces skewness and results in a more symmetric distribution. This supports the use of a log-linear regression model for analysing housing prices.
+       
+### 2.5.3 Price vs Property Size
+
+ggplot(data, aes(x = Numforpropsize, y = Price)) +
+  geom_point(alpha = 0.3) +
+  
+  stat_summary(fun = mean, geom = "point", 
+               color = "red", size = 4) +
+  
+  stat_summary(fun = mean, geom = "line", 
+               aes(group = 1), color = "red", linewidth = 1) +
+  
+  labs(title = "House Prices vs Property Size",
+       x = "Property Size",
+       y = "Price") +
+  theme_minimal()
+
+Interpretation: There is a positive relationship between property size and house prices. Larger properties tend to have higher prices, consistent with economic expectations.
+
+### 2.5.4 Price vs Income
+
+ggplot(data, aes(x = dis_inc_pp, y = Price)) +
+  geom_point(alpha = 0.3) +
+  
+  geom_smooth(method = "lm", linewidth = 1) +
+  
+  labs(title = "House Prices vs Income",
+       x = "Income",
+       y = "Price") +
+  theme_minimal()
+
+Interpretation: A positive relationship is observed between income and house prices, indicating that higher income levels increase demand for housing and lead to higher prices.
+
+### 2.5.5 Price vs Unemployment
+
+ggplot(data, aes(x = unemploy_rate, y = log_price)) +
+  geom_point(alpha = 0.3) +
+  geom_smooth(method = "lm", color = "red") +
+  labs(title = "Effect of Unemployment on House Prices",
+       x = "Unemployment Rate",
+       y = "Log House Price") +
+  theme_minimal()
+
+Interpretation: There is a weak negative relationship between unemployment and house prices. As unemployment increases, house prices tend to decrease, although the effect is not very strong due to the wide variation in the data.
+  
+### 2.5.6 Correlation Matrix
+
+vars <- data[, c("Price", "Numforpropsize", "dis_inc_pp", 
+                 "Monthlyinterestrate", "unemploy_rate")]
+
+corr_matrix <- cor(vars, use = "complete.obs")
+
+corrplot(corr_matrix, method = "color", type = "upper",
+         tl.col = "black", tl.srt = 45)
+         
+Interpretation: The correlogram shows that house prices are positively correlated with income and property size, and negatively correlated with interest rates and unemployment. This supports the expected economic relationships.
+
+# 3. Regression Analysis
+
+## 3.1 Baseline Model
+### Estimate log-linear model with core explanatory variables (property size, income, interest rate, unemployment)
+
+model1 <- lm(log_price ~ Numforpropsize + dis_inc_pp + Monthlyinterestrate + unemploy_rate, data = data)
+
+### Display regression results (coefficients, significance, R²)
+summary(model1)
+
+## 3.2 Final Model
+### Extend baseline model by adding year dummy variables to capture time-specific effects (relative to base year 2010)
+
+model2 <- lm(log_price ~ Numforpropsize + dis_inc_pp + Monthlyinterestrate + unemploy_rate + Yr_11 + Yr_12 + Yr_13 + Yr_14 + Yr_15 + Yr_16 + Yr_17 + Yr_18, data = data)
+
+### Display final model results
+summary(model2)
+
+## 3.3 Comparing Models
+### Compare baseline and final models to assess improvement in model fit (R², coefficients, significance)
+
+stargazer(model1, model2, type = "text")
+
+## 3.4 Confidence Intervals
+Compute 95% confidence intervals for coefficient estimates
+
+### CI for all variables in the final model
+confint(model2, level = 0.95)
+
+### CI for income variable (main hypothesis variable)
+confint(model2, "dis_inc_pp", level = 0.95)
+
+## 3.5 Hypothesis Testing
+### Extract coefficients and t-statistics for individual tests
+### (H0: coefficient = 0)
+
+coef(summary(model2))
+
+## 3.6 General F-Test
+### Test joint significance of year dummy variables
+### (H0: all year dummy coefficients = 0)
+
+linearHypothesis(model2, c("Yr_11=0", "Yr_12=0", "Yr_13=0", "Yr_14=0",
+                          "Yr_15=0", "Yr_16=0", "Yr_17=0", "Yr_18=0"))     
+
+## 3.7 RESET Test
+### Test for model misspecification (functional form / omitted variables)
+### H0: model is correctly specified
+
+resettest(model2)
+
+# 4. OLS Diagnostics
+
+## 4.1 Heteroskedasticity Tests
+### Test whether error variance is constant (homoskedasticity)
+
+### 4.1.1 Breusch–Pagan Test
+### Tests whether variance of residuals depends linearly on regressors
+### H0: Homoskedasticity (constant variance)
+
+bptest(model2)       
+
+### 4.1.2 White Test
+### More general test allowing non-linear forms of heteroskedasticity
+### Uses fitted values and their squares as explanatory variables
+
+bptest(model2, ~ fitted(model2) + I(fitted(model2)^2))       
+
+## 4.2 Robust Standard Errors
+### Adjust standard errors to account for heteroskedasticity. Coefficients remain unchanged, but inference becomes reliable. Display coefficients with heteroskedasticity-robust SE (HC1)
+
+coeftest(model2, vcov = vcovHC(model2, type = "HC1"))
+
+### Present results in table format with robust SE
+stargazer(model2,
+          type = "text",
+          se = list(sqrt(diag(vcovHC(model2, type = "HC1")))),
+          title = "Final Model with Robust Standard Errors",
+          column.labels = "Robust SE",
+          dep.var.labels = "Log(Price)")
+
+## 4.3 Multicollinearity (VIF)
+### Check correlation among explanatory variables
+### High VIF (>10) indicates multicollinearity
+
+vif(model2)
+
+## 4.4 Correlation Matrix
+### Examine pairwise correlations between key variables which helps identify potential multicollinearity patterns
+
+cor(data[, c("Numforpropsize", "dis_inc_pp", 
+             "Monthlyinterestrate", "unemploy_rate")])
+
+## 4.5 Residual Diagnostics
+### Graphical checks for model assumptions:
+### - Linearity
+### - Homoskedasticity
+### - Normality of residuals
+
+par(mfrow = c(2,2))
+plot(model2)
+
+
+## 4.6 Actual vs Predicted
+### Compare observed prices with model predictions
+### Predicted values obtained by exponentiating fitted log values
+
+#### Generate predicted prices from log-linear model
+data$predicted_price <- exp(fitted(model2))
+
+#### Plot actual vs predicted prices
+ggplot(data, aes(x = Price, y = predicted_price)) +
+  geom_point(alpha = 0.3) +
+  geom_abline(intercept = 0, slope = 1, color = "red", linetype = "dashed") +
+  labs(title = "Actual vs Predicted Prices",
+       x = "Actual Price",
+       y = "Predicted Price") +
+  theme_minimal()
+
